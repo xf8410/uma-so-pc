@@ -1,0 +1,11 @@
+# Build outputs
+/target/
+**/*.rs.bk
+*.pdb
+
+# Vendored upstream engines & large gamedata (fetch with `python scripts/setup_vendor.py`)
+/vendor/
+
+# Local runtime logs / test outputs
+*.log
+/dist/

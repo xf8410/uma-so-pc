@@ -1,0 +1,47 @@
+name: build-win
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "Cargo.toml"
+      - "src/**"
+      - "scripts/**"
+
+jobs:
+  build-windows-dll:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Vendor matsuri + gamedata
+        run: python scripts/setup_vendor.py
+
+      - name: Build release DLL
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Verify DLL exports & embedded symbols
+        shell: pwsh
+        run: |
+          $dll = "target/x86_64-pc-windows-msvc/release/hachimi_ura_pc.dll"
+          $len = (Get-Item $dll).Length
+          Write-Host "DLL size: $len bytes"
+          if ($len -lt 8000000) { throw "DLL unexpectedly small ($len bytes) - check LTO / matsuri embedding" }
+          python -c "
+          data = open(r'$dll', 'rb').read()
+          for needle in [b'hachimi_init_v3', b'hachimi_init', b'api/ai/matsuri', b'handle_frame', b'festa_dataset_live', b'30323']:
+              assert needle in data, f'missing {needle}'
+              print('ok:', needle.decode())
+          "
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hachimi_ura_pc-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/hachimi_ura_pc.dll
