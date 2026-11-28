@@ -1,0 +1,90 @@
+name: lsp-check
+
+# rust-analyzer based static verification.
+# Unlike `cargo build` (which stops at the first error), the LSP server returns
+# per-file, per-range diagnostics, so one run reports every problem in src/.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "src/**"
+      - "tools/**"
+      - "docs/**"
+      - "Cargo.toml"
+      - ".github/workflows/lsp-check.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "tools/**"
+      - "Cargo.toml"
+
+concurrency:
+  group: lsp-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-analyzer-diagnostics:
+    name: rust-analyzer diagnostics
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install rust-analyzer
+        run: |
+          rustup component add rust-analyzer
+          rust-analyzer --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Vendor matsuri + gamedata
+        run: python scripts/setup_vendor.py
+
+      - name: Warm cargo metadata (gives rust-analyzer a loaded workspace)
+        run: cargo metadata --format-version 1 --no-deps | Out-Null
+        shell: pwsh
+
+      - name: LSP diagnostics
+        env:
+          LSP_IDLE_MS: "30000"
+          LSP_TIMEOUT_MS: "2400000"
+          RA_LOG: "rust_analyzer=warn"
+        run: node tools/lsp_check.mjs .
+
+      - name: Publish step summary
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path lsp-report.md) {
+            Get-Content lsp-report.md -Encoding UTF8 | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          } else {
+            "No lsp-report.md produced." | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lsp-report
+          if-no-files-found: warn
+          path: |
+            lsp-report.json
+            lsp-report.md
+            rust-analyzer.log
