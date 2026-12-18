@@ -229,6 +229,11 @@ c.on("$/progress", (p) => {
 c.on("window/logMessage", (p) => {
   if (p && p.type <= 2) console.log("[ra] " + p.message);
 });
+let analyzing = true;
+let serverClosedEarly = false;
+c.on("exit", () => {
+  if (analyzing) serverClosedEarly = true;
+});
 
 c.onRequest("window/workDoneProgress/create", () => null);
 c.onRequest("client/registerCapability", () => null);
@@ -310,14 +315,15 @@ console.log("[harness] opened " + files.length + " documents, waiting for analys
 
 const deadline = Date.now() + TIMEOUT_MS;
 let quietSince = Date.now();
+let timedOut = true;
 while (Date.now() < deadline) {
   await new Promise((r) => setTimeout(r, 500));
   const now = Date.now();
-  if (c.closed && !indexing) break;
+  if (c.closed && !indexing) { timedOut = false; break; }
   const busy = indexing || progressTokens.size > 0;
   if (busy) quietSince = now;
   else if (now - lastActivity < 1000) quietSince = now;
-  else if (now - quietSince > IDLE_MS) break;
+  else if (now - quietSince > IDLE_MS) { timedOut = false; break; }
 }
 
 if (USE_PULL) {
@@ -331,6 +337,7 @@ if (USE_PULL) {
   }
 }
 
+analyzing = false;
 c.notify(LSP_QUIT);
 await c.request("exit", {}, 5000).catch(() => {});
 c.kill();
@@ -417,5 +424,13 @@ for (const d of all.slice(0, 40)) {
 if (all.length > 40) console.log("  … " + (all.length - 40) + " more in lsp-report.json");
 console.log("[harness] wrote " + path.basename(JSON_PATH) + ", " + path.basename(MD_PATH) + ", " + path.basename(LOG_PATH));
 
+if (timedOut || !report.analysisComplete || serverClosedEarly) {
+  console.error(
+    "[harness] analysis incomplete: timedOut=" + timedOut +
+    " analysisComplete=" + report.analysisComplete +
+    " serverClosedEarly=" + serverClosedEarly
+  );
+  process.exit(2);
+}
 if (totals.error > 0 && !ALLOW_ERRORS) process.exit(1);
 process.exit(0);
