@@ -318,7 +318,7 @@ pub fn action_tag(action: &Action) -> i32 {
         Action::NormalOuting => TAG_NORMAL_OUTING,
         Action::FriendOuting => TAG_FRIEND_OUTING,
         Action::Clinic => TAG_CLINIC,
-        Action::AssignAdvice(_) => TAG_ADVICE,
+        Action::AssignAdvice(_) | Action::ChooseFusion(_) => TAG_ADVICE,
     }
 }
 
@@ -428,7 +428,9 @@ fn ensure_data() -> Result<(), String> {
     }
     let root_str = platform::paths().data_root.to_string_lossy().into_owned();
     let res = ensure_assets().and_then(|()| {
-        engine_init_data(&root_str).map_err(|e| format!("Data::init: {e}"))
+        engine_init_data(&root_str)
+            .map(|_| ())
+            .map_err(|e| format!("Data::init: {e}"))
     });
     *guard = Some(res.clone());
     res
@@ -440,8 +442,8 @@ fn build_config(
     seed: u64,
     rt_cfg: &SearchRuntimeCfg,
 ) -> Result<umaai::Config, String> {
-    let mut cfg: umaai::Config =
-        toml::from_str(AI_CFG).map_err(|e| format!("parse ai_config: {e}"))?;
+    let mut cfg = umaai::Config::parse(AI_CFG, None)
+        .map_err(|e| format!("parse ai_config: {e:#}"))?;
     if uma > 0 {
         cfg.sim.uma = uma;
     }
