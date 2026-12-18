@@ -24,6 +24,10 @@ concurrency:
   group: lsp-check-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
 jobs:
   rust-analyzer-diagnostics:
     name: rust-analyzer diagnostics

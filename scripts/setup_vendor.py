@@ -22,6 +22,12 @@ def run(cmd, cwd=None):
 
 
 def main() -> int:
+    # Windows runners default stdout to cp1252; card names include CJK characters.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     os.makedirs(VENDOR, exist_ok=True)
 
     if not os.path.exists(os.path.join(MATSURI_DIR, ".git")):
